@@ -53,7 +53,8 @@ jobs:
 
           # أيقونة التطبيق من icon-512.png
           mkdir -p assets
-          convert www/icon-512.png -resize 1024x1024 assets/icon-only.png
+          pip install pillow -q
+          python3 -c "from PIL import Image; Image.open('www/icon-512.png').convert('RGBA').resize((1024,1024), Image.LANCZOS).save('assets/icon-only.png')"
           npx capacitor-assets generate --android --iconBackgroundColor '#fdf5e0' --iconBackgroundColorDark '#fdf5e0'
 
           npx cap sync android
