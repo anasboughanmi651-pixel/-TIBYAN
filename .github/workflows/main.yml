@@ -1,0 +1,58 @@
+name: Build Tibyan APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Prepare www (zip or loose files)
+        run: |
+          set -e
+          if [ -f index.html ]; then
+            SRC=.
+          else
+            Z=$(find . -maxdepth 1 -name '*.zip' | head -n1)
+            [ -n "$Z" ] || { echo "No index.html and no zip in repo root"; exit 1; }
+            mkdir _src && unzip -q "$Z" -d _src
+            if [ -f _src/index.html ]; then SRC=_src
+            else SRC=$(dirname "$(find _src -maxdepth 3 -name index.html | head -n1)"); fi
+          fi
+          test -f "$SRC/index.html"
+          mkdir www
+          tar -C "$SRC" --exclude='./.git' --exclude='./.github' --exclude='./tools' \
+            --exclude='./_src' --exclude='./www' --exclude='*.md' --exclude='*.zip' -cf - . | tar -C www -xf -
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build debug APK
+        run: |
+          set -e
+          npm init -y
+          npm i @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6 @capacitor/local-notifications@6
+          npx cap init "Tibyan" com.tibyan.app --web-dir www
+          npx cap add android
+          F=android/app/src/main/res/values/strings.xml
+          sed -i 's#<string name="app_name">[^<]*</string>#<string name="app_name">تِبيان | TIBYAN</string>#' $F
+          sed -i 's#<string name="title_activity_main">[^<]*</string>#<string name="title_activity_main">تِبيان | TIBYAN</string>#' $F
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tibyan-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
